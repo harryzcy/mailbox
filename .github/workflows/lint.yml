@@ -16,12 +16,12 @@ permissions:
 jobs:
   go-lint:
     name: Go Lint
-    uses: harryzcy/github-actions/.github/workflows/golangci-lint.yml@3b16488af9e2dafb70f893a70396a81d9af61f6a # main
+    uses: harryzcy/github-actions/.github/workflows/golangci-lint.yml@aa7f60a1647db8f977996695e58c0140fef66e53 # main
 
   super-linter:
     name: Super Linter
-    uses: harryzcy/github-actions/.github/workflows/linter.yml@3b16488af9e2dafb70f893a70396a81d9af61f6a # main
+    uses: harryzcy/github-actions/.github/workflows/linter.yml@aa7f60a1647db8f977996695e58c0140fef66e53 # main
 
   spelling:
     name: Spelling
-    uses: harryzcy/github-actions/.github/workflows/spelling.yml@3b16488af9e2dafb70f893a70396a81d9af61f6a # main
+    uses: harryzcy/github-actions/.github/workflows/spelling.yml@aa7f60a1647db8f977996695e58c0140fef66e53 # main
