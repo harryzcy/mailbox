@@ -38,6 +38,25 @@
       }
     },
     {
+      "description": "Renovate reads required_version as Terraform, and .opentofu-version already tracks OpenTofu",
+      "matchManagers": [
+        "terraform"
+      ],
+      "matchDepTypes": [
+        "required_version"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Look up providers where OpenTofu gets them, so lock file hashes match its builds",
+      "matchDatasources": [
+        "terraform-provider"
+      ],
+      "registryUrls": [
+        "https://registry.opentofu.org"
+      ]
+    },
+    {
       "description": "Frozen until HashiCorp finishes rotating release keys stolen in HCSEC-2026-64",
       "matchPackageNames": [
         "/^hashicorp\\//"
