@@ -28,25 +28,25 @@ For details, refer to [mailbox-cli](https://github.com/harryzcy/mailbox-cli)
 
 ## Deploy
 
-Deployment is managed with [Terraform](https://developer.hashicorp.com/terraform).
+Deployment is managed with [OpenTofu](https://opentofu.org).
 
 ### Prerequisites
 
-Two S3 buckets are created outside Terraform, because one must exist before
-`terraform init` can run and the other holds mail that must outlive any stack:
+Two S3 buckets are created outside OpenTofu, because one must exist before
+`tofu init` can run and the other holds mail that must outlive any stack:
 
-- **A state bucket**, for Terraform state. Enable versioning so a bad write can
+- **A state bucket**, for OpenTofu state. Enable versioning so a bad write can
   be rolled back.
 - **An email bucket**, where SES delivers raw messages.
 
-A third bucket, for build artifacts, is created by Terraform, but you have to
+A third bucket, for build artifacts, is created by OpenTofu, but you have to
 name it through `aws_s3_artifacts_bucket_override`: bucket names are global, so
 default reliably works. Lambda deployment packages are uploaded there to be
 signed, and its contents are rebuildable from a release.
 
 ### Credentials
 
-The provider sets only a region, so Terraform uses the standard AWS credential
+The provider sets only a region, so OpenTofu uses the standard AWS credential
 chain: environment variables, a named profile, or IAM Identity Center.
 
 Deploying needs write access to IAM, Lambda, API Gateway, CloudWatch Logs, SQS,
@@ -88,7 +88,7 @@ them as `TF_VAR_` environment variables.
 | Variable | Purpose |
 | --- | --- |
 | `aws_s3_bucket_override` | **Required.** Names the email bucket. There is no default: bucket names are global, so nothing generated from the project name reliably works. |
-| `aws_s3_artifacts_bucket_override` | **Required.** Names the artifacts bucket Terraform creates for code signing. Global names again, so again no default. |
+| `aws_s3_artifacts_bucket_override` | **Required.** Names the artifacts bucket OpenTofu creates for code signing. Global names again, so again no default. |
 | `aws_region` | Region to deploy into. Defaults to `us-west-2`. |
 | `project_name`, `environment` | Name resources. Default to `mailbox-v2` and `dev`. |
 | `aws_dynamodb_table_override` | Use an existing table instead of creating one. |
@@ -112,7 +112,7 @@ working tree instead.
 ### Configure email receiving
 
 SES applies **one active receipt rule set per region**, and it may already hold
-rules unrelated to this project. Terraform therefore manages a single rule
+rules unrelated to this project. OpenTofu therefore manages a single rule
 inside an existing set rather than the set itself.
 
 Create a rule set and a rule with two actions, in this order:
@@ -120,12 +120,12 @@ Create a rule set and a rule with two actions, in this order:
 1. **Deliver to S3**, naming your email bucket.
 2. **Invoke Lambda**, selecting `<project>-<env>-email_receive`.
 
-Then activate the rule set. To let Terraform manage the rule's Lambda action
+Then activate the rule set. To let OpenTofu manage the rule's Lambda action
 from then on, set `ses_receipt_rule_set_name` and `ses_receipt_rule_name` and
 import it:
 
 ```shell
-terraform import 'aws_ses_receipt_rule.receive[0]' <rule-set-name>:<rule-name>
+tofu import 'aws_ses_receipt_rule.receive[0]' <rule-set-name>:<rule-name>
 ```
 
 Finally, deploy [mailbox-browser](https://github.com/harryzcy/mailbox-browser)

@@ -25,13 +25,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
-          terraform_version: 1.17.3
+          tofu_version_file: .opentofu-version
 
-      - name: Terraform fmt
-        run: terraform fmt -check
+      - name: OpenTofu fmt
+        run: tofu fmt -check
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -44,8 +44,8 @@ jobs:
           make build-lambda
       
       # No backend needed to validate, so this job needs no AWS credentials.
-      - name: Terraform Init
-        run: terraform init -backend=false
+      - name: OpenTofu Init
+        run: tofu init -backend=false
 
-      - name: Terraform Validate
-        run: terraform validate
+      - name: OpenTofu Validate
+        run: tofu validate
