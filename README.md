@@ -76,8 +76,8 @@ AWS_PROFILE=mailbox make apply
 With IAM Identity Center, `aws sso login --profile mailbox` instead — no stored
 key at all.
 
-CI does not use any of this. It assumes a short-lived, plan-only role through
-GitHub OIDC; see `oidc.tf`.
+CI does not use any of this: it holds no AWS credentials and only checks
+formatting and validates the configuration.
 
 ### Configure
 
@@ -94,7 +94,6 @@ them as `TF_VAR_` environment variables.
 | `aws_dynamodb_table_override` | Use an existing table instead of creating one. |
 | `aws_dynamodb_point_in_time_recovery` | Continuous backups on the managed table. Defaults to `true`; incurs [additional cost](https://aws.amazon.com/dynamodb/pricing/). |
 | `ses_receipt_rule_set_name`, `ses_receipt_rule_name` | Manage an existing SES receipt rule. Both required to enable; otherwise SES is left alone. |
-| `github_repository`, `github_oidc_provider_arn` | Create a CI role for that repo. Both required to enable. |
 
 ### Deploy
 
