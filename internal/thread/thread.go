@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,7 +90,9 @@ func GetThreadWithEmails(ctx context.Context, client platform.GetThreadWithEmail
 	thread.EmailIDs = uniqueEmailIDs(messageID, thread.EmailIDs)
 
 	keys := []map[string]dynamodbTypes.AttributeValue{}
-	for _, emailID := range thread.EmailIDs {
+	orderMap := make(map[string]int, len(thread.EmailIDs))
+	for i, emailID := range thread.EmailIDs {
+		orderMap[emailID] = i
 		keys = append(keys, map[string]dynamodbTypes.AttributeValue{
 			"MessageID": &dynamodbTypes.AttributeValueMemberS{Value: emailID},
 		})
@@ -100,41 +103,50 @@ func GetThreadWithEmails(ctx context.Context, client platform.GetThreadWithEmail
 		})
 	}
 
-	resp, err := client.BatchGetItem(ctx, &dynamodb.BatchGetItemInput{
-		RequestItems: map[string]dynamodbTypes.KeysAndAttributes{
-			env.TableName: {
-				Keys: keys,
-			},
-		},
-	})
-	if err != nil {
-		if apiErr := new(dynamodbTypes.ProvisionedThroughputExceededException); errors.As(err, &apiErr) {
-			return nil, platform.ErrTooManyRequests
-		}
-		return nil, err
-	}
-
-	orderMap := map[string]int{}
-	for i, emailID := range thread.EmailIDs {
-		orderMap[emailID] = i
-	}
-
 	thread.Emails = make([]email.GetResult, len(thread.EmailIDs))
-
-	for _, item := range resp.Responses[env.TableName] {
-		email, err := email.ParseGetResult(item)
-		if err != nil {
+	for batch := range slices.Chunk(keys, 100) {
+		if err := thread.loadEmailBatch(ctx, client, batch, orderMap); err != nil {
 			return nil, err
 		}
+	}
+	return thread, nil
+}
 
-		if email.MessageID == thread.DraftID {
-			thread.Draft = email
-		} else {
-			thread.Emails[orderMap[email.MessageID]] = *email
+func (thread *Thread) loadEmailBatch(ctx context.Context, client platform.GetThreadWithEmailsAPI, keys []map[string]dynamodbTypes.AttributeValue, orderMap map[string]int) error {
+	const maxRetries = 3
+	request := map[string]dynamodbTypes.KeysAndAttributes{env.TableName: {Keys: keys}}
+	for attempt := 0; ; attempt++ {
+		resp, err := client.BatchGetItem(ctx, &dynamodb.BatchGetItemInput{RequestItems: request})
+		if err != nil {
+			if apiErr := new(dynamodbTypes.ProvisionedThroughputExceededException); errors.As(err, &apiErr) {
+				return platform.ErrTooManyRequests
+			}
+			return err
+		}
+
+		for _, item := range resp.Responses[env.TableName] {
+			result, err := email.ParseGetResult(item)
+			if err != nil {
+				return err
+			}
+			if result.MessageID == thread.DraftID {
+				thread.Draft = result
+			} else {
+				thread.Emails[orderMap[result.MessageID]] = *result
+			}
+		}
+
+		request = resp.UnprocessedKeys
+		if len(request[env.TableName].Keys) == 0 {
+			return nil
+		}
+		if attempt == maxRetries {
+			return platform.ErrTooManyRequests
+		}
+		if !timeutil.Sleep(ctx, 10*time.Millisecond<<attempt) {
+			return ctx.Err()
 		}
 	}
-
-	return thread, nil
 }
 
 // uniqueEmailIDs drops repeated email IDs, logging a warning if any are found.
@@ -182,8 +194,7 @@ func DetermineThread(ctx context.Context, client platform.QueryAndGetItemAPI, in
 	originalMessageID := ""
 	if len(input.InReplyTo) > 0 {
 		originalMessageID = input.InReplyTo
-	} else if len(input.References) > 0 {
-		references := strings.Split(input.References, " ")
+	} else if references := strings.Fields(input.References); len(references) > 0 {
 		originalMessageID = references[len(references)-1] // The last messageID in the References header
 	}
 
