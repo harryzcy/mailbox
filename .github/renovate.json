@@ -2,6 +2,21 @@
   "extends": [
     "github>harryzcy/renovate-config"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update the OpenTofu version CI installs",
+      "managerFilePatterns": [
+        "/^\\.opentofu-version$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "opentofu/opentofu",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
   "packageRules": [
     {
       "automerge": true,

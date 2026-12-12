@@ -21,9 +21,9 @@ clean:
 .PHONY: init
 init:
 	@[ -n "$(TF_STATE_BUCKET)" ] || { echo "TF_STATE_BUCKET is not set"; exit 1; }
-	@terraform init -backend-config="bucket=$(TF_STATE_BUCKET)"
+	@tofu init -backend-config="bucket=$(TF_STATE_BUCKET)"
 
-# An unset required variable makes terraform wait on stdin, stranding the state
+# An unset required variable makes tofu wait on stdin, stranding the state
 # lock if the run is interrupted. -input=false errors instead of asking, and
 # doesn't affect the apply approval prompt.
 .PHONY: require-vars
@@ -33,24 +33,24 @@ require-vars:
 # Previews what deploy would do, so it uses the same released binaries.
 .PHONY: plan
 plan: require-vars download
-	@terraform plan -input=false
+	@tofu plan -input=false
 
 # Deploys the binaries built from the working tree rather than the latest release.
 .PHONY: apply
 apply: require-vars clean build-lambda
-	@terraform apply -input=false
+	@tofu apply -input=false
 
 .PHONY: deploy
 deploy: require-vars download
-	@terraform apply -input=false
+	@tofu apply -input=false
 
 .PHONY: destroy
 destroy:
-	@terraform destroy
+	@tofu destroy
 
 .PHONY: fmt
 fmt:
-	@terraform fmt
+	@tofu fmt
 	@go fmt ./...
 
 .PHONY: test

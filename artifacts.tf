@@ -6,7 +6,7 @@ resource "aws_s3_bucket" "artifacts" {
   #checkov:skip=CKV2_AWS_62: nothing consumes bucket events
   bucket = local.aws_s3_artifacts_bucket_name
 
-  # Rebuildable content, so a leftover object shouldn't wedge terraform destroy
+  # Rebuildable content, so a leftover object shouldn't wedge tofu destroy
   force_destroy = true
 }
 

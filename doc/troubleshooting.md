@@ -10,8 +10,8 @@ a stored email is left unchanged (its notifications are sent again), and a
 deleted one is skipped.
 
 ```shell
-function_name=$(terraform output -raw email_receive_function_name)
-queue=$(terraform output -raw email_receive_dlq_url)
+function_name=$(tofu output -raw email_receive_function_name)
+queue=$(tofu output -raw email_receive_dlq_url)
 while msg=$(aws sqs receive-message --queue-url "$queue" --wait-time-seconds 5 \
     --query 'Messages[0]' --output json) &&
   [ "${msg:-null}" != null ]; do
