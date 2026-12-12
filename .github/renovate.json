@@ -2,21 +2,6 @@
   "extends": [
     "github>harryzcy/renovate-config"
   ],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "Update the OpenTofu version CI installs",
-      "managerFilePatterns": [
-        "/^\\.opentofu-version$/"
-      ],
-      "matchStrings": [
-        "^(?<currentValue>\\S+)"
-      ],
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "opentofu/opentofu",
-      "extractVersionTemplate": "^v(?<version>.+)$"
-    }
-  ],
   "packageRules": [
     {
       "automerge": true,
@@ -36,6 +21,25 @@
       "digest": {
         "automerge": true
       }
+    },
+    {
+      "description": "Renovate reads required_version as Terraform, and the CI workflow already tracks OpenTofu",
+      "matchManagers": [
+        "terraform"
+      ],
+      "matchDepTypes": [
+        "required_version"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Look up providers where OpenTofu gets them, so lock file hashes match its builds",
+      "matchDatasources": [
+        "terraform-provider"
+      ],
+      "registryUrls": [
+        "https://registry.opentofu.org"
+      ]
     },
     {
       "description": "Frozen until HashiCorp finishes rotating release keys stolen in HCSEC-2026-64",

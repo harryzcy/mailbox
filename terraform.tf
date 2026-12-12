@@ -15,7 +15,6 @@ terraform {
     }
   }
 
-  # The S3 backend's use_lockfile needs OpenTofu 1.10. CI pins the exact
-  # version in .opentofu-version.
+  # The S3 backend's use_lockfile needs OpenTofu 1.10.
   required_version = ">= 1.10"
 }
