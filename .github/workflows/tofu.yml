@@ -1,4 +1,4 @@
-name: Terraform
+name: OpenTofu
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   validate:
-    name: Terraform Validate
+    name: OpenTofu Validate
     runs-on: ubuntu-26.04
 
     steps:
