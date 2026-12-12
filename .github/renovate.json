@@ -21,6 +21,13 @@
       "digest": {
         "automerge": true
       }
+    },
+    {
+      "description": "Frozen until HashiCorp finishes rotating release keys stolen in HCSEC-2026-64",
+      "matchPackageNames": [
+        "/^hashicorp\\//"
+      ],
+      "enabled": false
     }
   ]
 }
