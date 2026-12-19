@@ -53,6 +53,12 @@ variable "aws_dynamodb_point_in_time_recovery" {
   default     = true
 }
 
+variable "email_receive_dlq_sns_topic_arn" {
+  description = "Existing same-region SNS topic ARN to notify when failed email receives reach the DLQ. Leave empty to skip creating the alarm."
+  type        = string
+  default     = ""
+}
+
 locals {
   project_name_env             = "${var.project_name}-${var.environment}"
   aws_dynamodb_table_name      = var.aws_dynamodb_table_override != "" ? var.aws_dynamodb_table_override : "${var.project_name}-${var.environment}"
