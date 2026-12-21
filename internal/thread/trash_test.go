@@ -56,7 +56,7 @@ func TestTrash(t *testing.T) {
 				})
 			},
 			messageID:   "",
-			expectedErr: &platform.NotTrashedError{Type: "thread"},
+			expectedErr: &platform.AlreadyTrashedError{Type: "thread"},
 		},
 		{
 			client: func(t *testing.T) platform.UpdateItemAPI {

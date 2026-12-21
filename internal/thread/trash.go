@@ -27,7 +27,7 @@ func Trash(ctx context.Context, client platform.UpdateItemAPI, threadID string) 
 	})
 	if err != nil {
 		if apiErr := new(dynamodbTypes.ConditionalCheckFailedException); errors.As(err, &apiErr) {
-			return &platform.NotTrashedError{Type: "thread"}
+			return &platform.AlreadyTrashedError{Type: "thread"}
 		}
 		if apiErr := new(dynamodbTypes.ProvisionedThroughputExceededException); errors.As(err, &apiErr) {
 			return platform.ErrTooManyRequests
