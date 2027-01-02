@@ -3,6 +3,7 @@ package thread
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/harryzcy/mailbox/internal/util/idutil"
 	"github.com/harryzcy/mailbox/internal/util/mockutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGetThread(t *testing.T) {
@@ -255,15 +257,83 @@ func TestGetThreadWithEmails(t *testing.T) {
 	}
 }
 
+func emailItem(id string) map[string]dynamodbTypes.AttributeValue {
+	return map[string]dynamodbTypes.AttributeValue{
+		"MessageID":     &dynamodbTypes.AttributeValueMemberS{Value: id},
+		"TypeYearMonth": &dynamodbTypes.AttributeValueMemberS{Value: "inbox#2023-02"},
+		"DateTime":      &dynamodbTypes.AttributeValueMemberS{Value: "18-01:01:01"},
+	}
+}
+
+func TestGetThreadWithEmails_Batches(t *testing.T) {
+	env.TableName = "table-for-get-thread-with-emails"
+	ids := make([]string, 100)
+	for i := range ids {
+		ids[i] = "id-" + strconv.Itoa(i)
+	}
+	var requests [][]string
+	client := mockutil.MockGetThreadWithEmailsAPI{
+		MockGetItem: func(_ context.Context, _ *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+			return &dynamodb.GetItemOutput{Item: threadItem(false, "draft", ids...)}, nil
+		},
+		MockBatchGetItem: func(_ context.Context, params *dynamodb.BatchGetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.BatchGetItemOutput, error) {
+			keys := params.RequestItems[env.TableName].Keys
+			require.LessOrEqual(t, len(keys), 100)
+			var requested []string
+			var items []map[string]dynamodbTypes.AttributeValue
+			resp := &dynamodb.BatchGetItemOutput{}
+			for i, key := range keys {
+				id := key["MessageID"].(*dynamodbTypes.AttributeValueMemberS).Value
+				requested = append(requested, id)
+				if len(requests) == 0 && id == ids[42] {
+					resp.UnprocessedKeys = map[string]dynamodbTypes.KeysAndAttributes{env.TableName: {Keys: keys[i : i+1]}}
+					continue
+				}
+				item := emailItem(id)
+				if id == "draft" {
+					item["TypeYearMonth"] = &dynamodbTypes.AttributeValueMemberS{Value: "draft#2023-02"}
+				}
+				items = append(items, item)
+			}
+			requests = append(requests, requested)
+			slices.Reverse(items)
+			resp.Responses = map[string][]map[string]dynamodbTypes.AttributeValue{env.TableName: items}
+			return resp, nil
+		},
+	}
+
+	result, err := GetThreadWithEmails(t.Context(), client, "exampleThreadID")
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{ids, {ids[42]}, {"draft"}}, requests)
+	require.Len(t, result.Emails, len(ids))
+	for i, id := range ids {
+		assert.Equal(t, id, result.Emails[i].MessageID)
+	}
+	require.NotNil(t, result.Draft)
+	assert.Equal(t, "draft", result.Draft.MessageID)
+}
+
+func TestGetThreadWithEmails_UnprocessedKeys(t *testing.T) {
+	calls := 0
+	client := mockutil.MockGetThreadWithEmailsAPI{
+		MockGetItem: func(_ context.Context, _ *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+			return &dynamodb.GetItemOutput{Item: threadItem(false, "", "id-1")}, nil
+		},
+		MockBatchGetItem: func(_ context.Context, params *dynamodb.BatchGetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.BatchGetItemOutput, error) {
+			calls++
+			require.LessOrEqual(t, calls, 4)
+			return &dynamodb.BatchGetItemOutput{UnprocessedKeys: params.RequestItems}, nil
+		},
+	}
+
+	result, err := GetThreadWithEmails(t.Context(), client, "exampleThreadID")
+	assert.ErrorIs(t, err, platform.ErrTooManyRequests)
+	assert.Nil(t, result)
+	assert.Equal(t, 4, calls)
+}
+
 func TestGetThreadWithEmails_DuplicateEmailIDs(t *testing.T) {
 	env.TableName = "table-for-get-thread-with-emails"
-	emailItem := func(id string) map[string]dynamodbTypes.AttributeValue {
-		return map[string]dynamodbTypes.AttributeValue{
-			"MessageID":     &dynamodbTypes.AttributeValueMemberS{Value: id},
-			"TypeYearMonth": &dynamodbTypes.AttributeValueMemberS{Value: "inbox#2023-02"},
-			"DateTime":      &dynamodbTypes.AttributeValueMemberS{Value: "18-01:01:01"},
-		}
-	}
 	client := mockutil.MockGetThreadWithEmailsAPI{
 		MockGetItem: func(_ context.Context, _ *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
 			return &dynamodb.GetItemOutput{Item: threadItem(false, "", "id-1", "id-2", "id-1")}, nil
@@ -310,6 +380,21 @@ func (m mockQueryAndGetItemAPI) Query(_ context.Context, params *dynamodb.QueryI
 		}
 	}
 	return output, nil
+}
+
+func TestDetermineThread_References(t *testing.T) {
+	item := emailItem("last")
+	item["OriginalMessageID"] = &dynamodbTypes.AttributeValueMemberS{Value: "<last@example.com>"}
+	client := mockQueryAndGetItemAPI{items: map[string]map[string]dynamodbTypes.AttributeValue{"last": item}}
+	output, err := DetermineThread(t.Context(), client, &DetermineThreadInput{
+		References: "<first@example.com>\t<last@example.com>  \t",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "last", output.CreatingEmailID)
+
+	output, err = DetermineThread(t.Context(), nil, &DetermineThreadInput{References: "  \t\r\n "})
+	require.NoError(t, err)
+	assert.Equal(t, &DetermineThreadOutput{}, output)
 }
 
 func TestDetermineThread(t *testing.T) {
@@ -385,7 +470,8 @@ func TestDetermineThread(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.TODO()
 			output, err := DetermineThread(ctx, mockQueryAndGetItemAPI{items: test.items}, &DetermineThreadInput{
-				InReplyTo: test.inReplyTo,
+				InReplyTo:  test.inReplyTo,
+				References: "<ignored@example.com>",
 			})
 			assert.NoError(t, err)
 			assert.NotEmpty(t, output.ThreadID)
