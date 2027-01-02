@@ -51,8 +51,11 @@ chain: environment variables, a named profile, or IAM Identity Center.
 
 Deploying needs write access to IAM, Lambda, API Gateway, CloudWatch Logs, SQS,
 Signer, SES, the state and artifact buckets, and — unless
-`aws_dynamodb_table_override` is set — DynamoDB. Signing packages needs
-`signer:StartSigningJob` and read and write on the artifacts bucket. Creating the artifacts bucket also needs `s3:CreateBucket` and the
+`aws_dynamodb_table_override` is set — DynamoDB. If
+`email_receive_dlq_sns_topic_arn` is set, it also needs CloudWatch alarm
+permissions (`cloudwatch:PutMetricAlarm`, `cloudwatch:DescribeAlarms`,
+`cloudwatch:DeleteAlarms`, and `cloudwatch:ListTagsForResource`). Signing
+packages needs `signer:StartSigningJob` and read and write on the artifacts bucket. Creating the artifacts bucket also needs `s3:CreateBucket` and the
 `s3:Get*`/`s3:Put*` bucket-configuration actions behind versioning, encryption,
 public access block, ownership controls, policy and lifecycle. One more is easy
 to miss: `iam:PassRole` for the Lambda execution role, because the resulting
@@ -94,6 +97,7 @@ them as `TF_VAR_` environment variables.
 | `aws_dynamodb_table_override` | Use an existing table instead of creating one. |
 | `aws_dynamodb_point_in_time_recovery` | Continuous backups on the managed table. Defaults to `true`; incurs [additional cost](https://aws.amazon.com/dynamodb/pricing/). |
 | `ses_receipt_rule_set_name`, `ses_receipt_rule_name` | Manage an existing SES receipt rule. Both required to enable; otherwise SES is left alone. |
+| `email_receive_dlq_sns_topic_arn` | Existing same-region SNS topic ARN to alert when failed email receives reach the DLQ. Leave empty to create no alarm. |
 
 ### Deploy
 
@@ -127,6 +131,28 @@ import it:
 ```shell
 tofu import 'aws_ses_receipt_rule.receive[0]' <rule-set-name>:<rule-name>
 ```
+
+### Alert on failed email receives
+
+Failed receive events go to the `<project>-<env>-email_receive-dlq` SQS queue,
+where they are kept for 14 days. To be alerted when messages reach the queue,
+set `email_receive_dlq_sns_topic_arn` to the ARN of an existing SNS topic in the
+same region as the stack. Leaving the variable unset creates no resources.
+
+The deployment owns the SNS topic and its choice of recipient:
+
+- Create the topic in `aws_region`.
+- Ensure its access policy permits CloudWatch (`cloudwatch.amazonaws.com`) to
+  publish (`sns:Publish`).
+- Add and confirm at least one subscriber.
+
+When set, OpenTofu creates a CloudWatch metric alarm on
+`ApproximateNumberOfMessagesVisible` (`Maximum`, 60-second period, threshold
+`>= 1`, missing data treated as `notBreaching`). CloudWatch sends the
+notification on entry into `ALARM`, so additional failures while the queue
+remains non-empty do not trigger repeated alerts; once the queue is drained (see
+[doc/troubleshooting.md](doc/troubleshooting.md)) and the alarm returns to `OK`,
+future failures will alert again.
 
 Finally, deploy [mailbox-browser](https://github.com/harryzcy/mailbox-browser)
 or use [mailbox-cli](https://github.com/harryzcy/mailbox-cli).

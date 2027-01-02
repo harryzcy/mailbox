@@ -409,6 +409,27 @@ resource "aws_sqs_queue" "email_receive_dlq" {
   sqs_managed_sse_enabled   = true
 }
 
+resource "aws_cloudwatch_metric_alarm" "email_receive_dlq" {
+  count = var.email_receive_dlq_sns_topic_arn != "" ? 1 : 0
+
+  alarm_name          = "${aws_sqs_queue.email_receive_dlq.name}-messages"
+  alarm_description   = "Failed email receive events reached ${aws_sqs_queue.email_receive_dlq.name}. See doc/troubleshooting.md (https://github.com/harryzcy/mailbox/blob/main/doc/troubleshooting.md#replay-failed-receives) to replay them before the 14-day retention expires."
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "ApproximateNumberOfMessagesVisible"
+  namespace           = "AWS/SQS"
+  period              = 60
+  statistic           = "Maximum"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    QueueName = aws_sqs_queue.email_receive_dlq.name
+  }
+
+  alarm_actions = [var.email_receive_dlq_sns_topic_arn]
+}
+
 resource "aws_lambda_permission" "ses_invoke_email_receive" {
   count = var.ses_receipt_rule_name != "" ? 1 : 0
 
